@@ -7,10 +7,10 @@ compatibility_date = "2026-01-01"
 crons = ["* * * * *"]
 
 # Memory so you never get the same alert twice.
-# Replace PASTE_KV_ID_HERE with the ID shown next to your KV namespace in the Cloudflare dashboard.
+# The ID of your KV namespace (from the Cloudflare dashboard).
 [[kv_namespaces]]
 binding = "STATE"
-id = "PASTE_KV_ID_HERE"
+id = "589fac207820404383ad84722d97db3f"
 
 # Your rules. Change them here (in GitHub) and the worker redeploys by itself.
 [vars]
