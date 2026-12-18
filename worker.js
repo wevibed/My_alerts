@@ -15,6 +15,7 @@ var SYMBOL_CODES = {
   "Volatility 100 (1s)": "1HZ100V"
 };
 var DEFAULT_WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public";
+var DEFAULT_WS_FALLBACK_URL = "wss://ws.derivws.com/websockets/v3?app_id=1089";
 function num(value, fallback, min, max) {
   if (value === void 0 || value.trim() === "") return fallback;
   const n = Number(value);
@@ -49,7 +50,8 @@ function parseConfig(env) {
       requireTrend: bool(env.ALERT_TREND, false),
       breakByClose: bool(env.ALERT_BREAK_BY_CLOSE, true)
     },
-    wsUrl: env.DERIV_WS_URL?.trim() || DEFAULT_WS_URL,
+    checkEveryMin: Math.round(num(env.ALERT_CHECK_EVERY_MIN, 1, 1, 15)),
+    wsUrls: [.../* @__PURE__ */ new Set([env.DERIV_WS_URL?.trim() || DEFAULT_WS_URL, env.DERIV_WS_FALLBACK_URL?.trim() || DEFAULT_WS_FALLBACK_URL])],
     wsOrigin: env.DERIV_ORIGIN?.trim() || void 0
   };
 }
@@ -57,7 +59,7 @@ __name(parseConfig, "parseConfig");
 
 // src/deriv.ts
 function parseCandlesMessage(msg) {
-  if (msg?.error) throw new Error(String(msg.error.message || "Deriv API error"));
+  if (msg?.error) throw new DerivApiError(String(msg.error.message || "Deriv API error"));
   const rows = msg?.candles ?? [];
   return rows.map((c) => ({
     time: Number(c.epoch),
@@ -68,53 +70,151 @@ function parseCandlesMessage(msg) {
   }));
 }
 __name(parseCandlesMessage, "parseCandlesMessage");
+var DerivApiError = class extends Error {
+  static {
+    __name(this, "DerivApiError");
+  }
+};
+function hostOf(url) {
+  try {
+    return new URL(url.replace(/^wss:/, "https:").replace(/^ws:/, "http:")).host;
+  } catch {
+    return url;
+  }
+}
+__name(hostOf, "hostOf");
+async function openSocket(url, origin, fetchImpl) {
+  const headers = { Upgrade: "websocket" };
+  if (origin) headers["Origin"] = origin;
+  const res = await fetchImpl(url.replace(/^wss:/, "https:").replace(/^ws:/, "http:"), { headers });
+  const ws = res.webSocket;
+  if (!ws) throw new Error(`Deriv did not accept the WebSocket (HTTP ${res.status})`);
+  ws.accept();
+  return ws;
+}
+__name(openSocket, "openSocket");
+function makeConn(ws, timeoutMs) {
+  const pending = /* @__PURE__ */ new Map();
+  let nextId = 1;
+  let dead = false;
+  const failAll = /* @__PURE__ */ __name((err) => {
+    dead = true;
+    for (const p of pending.values()) {
+      clearTimeout(p.timer);
+      p.reject(err);
+    }
+    pending.clear();
+  }, "failAll");
+  ws.addEventListener("message", (event) => {
+    let msg;
+    try {
+      msg = JSON.parse(typeof event.data === "string" ? event.data : String(event.data));
+    } catch {
+      return;
+    }
+    const id = msg?.req_id ?? (pending.size === 1 ? [...pending.keys()][0] : void 0);
+    if (id === void 0) return;
+    const p = pending.get(id);
+    if (!p) return;
+    pending.delete(id);
+    clearTimeout(p.timer);
+    if (msg?.error) p.reject(new DerivApiError(String(msg.error.message || "Deriv API error")));
+    else p.resolve(msg);
+  });
+  ws.addEventListener("error", () => failAll(new Error("Deriv WebSocket error")));
+  ws.addEventListener("close", () => failAll(new Error("Deriv closed the connection early")));
+  return {
+    send(payload) {
+      if (dead) return Promise.reject(new Error("Deriv connection is closed"));
+      const id = nextId++;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          pending.delete(id);
+          reject(new Error("Deriv did not answer in time"));
+        }, timeoutMs);
+        pending.set(id, { resolve, reject, timer });
+        try {
+          ws.send(JSON.stringify({ ...payload, req_id: id }));
+        } catch (e) {
+          pending.delete(id);
+          clearTimeout(timer);
+          reject(e);
+        }
+      });
+    },
+    close() {
+      dead = true;
+      try {
+        ws.close(1e3, "done");
+      } catch {
+      }
+    },
+    alive: /* @__PURE__ */ __name(() => !dead, "alive")
+  };
+}
+__name(makeConn, "makeConn");
 function createDerivClient(opts) {
   const fetchImpl = opts.fetchImpl ?? fetch;
   const timeoutMs = opts.timeoutMs ?? 1e4;
-  const httpUrl = opts.url.replace(/^wss:/, "https:").replace(/^ws:/, "http:");
+  const sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  let connPromise = null;
+  let current = null;
+  async function connectAny() {
+    const problems = [];
+    for (let round = 0; round < 2; round++) {
+      for (const url of opts.urls) {
+        try {
+          return makeConn(await openSocket(url, opts.origin, fetchImpl), timeoutMs);
+        } catch (e) {
+          problems.push(`${hostOf(url)}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+      if (round === 0) await sleep(1500);
+    }
+    throw new Error(problems.join(" | "));
+  }
+  __name(connectAny, "connectAny");
+  async function getConn() {
+    if (!connPromise) connPromise = connectAny().catch((e) => {
+      connPromise = null;
+      throw e;
+    });
+    const c = await connPromise;
+    current = c;
+    if (!c.alive()) {
+      connPromise = null;
+      current = null;
+      return getConn();
+    }
+    return c;
+  }
+  __name(getConn, "getConn");
+  function dropConn() {
+    const p = connPromise;
+    const c = current;
+    connPromise = null;
+    current = null;
+    if (c) c.close();
+    else p?.then((x) => x.close()).catch(() => {
+    });
+  }
+  __name(dropConn, "dropConn");
   return {
     async candles(code, granularity, count) {
-      const headers = { Upgrade: "websocket" };
-      if (opts.origin) headers["Origin"] = opts.origin;
-      const res = await fetchImpl(httpUrl, { headers });
-      const ws = res.webSocket;
-      if (!ws) throw new Error(`Deriv did not accept the WebSocket (HTTP ${res.status})`);
-      ws.accept();
-      return new Promise((resolve, reject) => {
-        let done = false;
-        const finish = /* @__PURE__ */ __name((fn) => {
-          if (done) return;
-          done = true;
-          clearTimeout(timer);
-          try {
-            ws.close(1e3, "done");
-          } catch {
-          }
-          fn();
-        }, "finish");
-        const timer = setTimeout(() => finish(() => reject(new Error("Deriv did not answer in time"))), timeoutMs);
-        ws.addEventListener("message", (event) => {
-          let msg;
-          try {
-            msg = JSON.parse(typeof event.data === "string" ? event.data : String(event.data));
-          } catch {
-            return;
-          }
-          if (msg?.error) return finish(() => reject(new Error(String(msg.error.message || "Deriv API error"))));
-          if (msg?.msg_type === "candles") {
-            let rows;
-            try {
-              rows = parseCandlesMessage(msg);
-            } catch (e) {
-              return finish(() => reject(e));
-            }
-            finish(() => resolve(rows));
-          }
-        });
-        ws.addEventListener("error", () => finish(() => reject(new Error("Deriv WebSocket error"))));
-        ws.addEventListener("close", () => finish(() => reject(new Error("Deriv closed the connection early"))));
-        ws.send(JSON.stringify({ ticks_history: code, style: "candles", granularity, count, end: "latest", adjust_start_time: 1 }));
-      });
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const conn = await getConn();
+        try {
+          const msg = await conn.send({ ticks_history: code, style: "candles", granularity, count, end: "latest", adjust_start_time: 1 });
+          return parseCandlesMessage(msg);
+        } catch (e) {
+          if (e instanceof DerivApiError || attempt === 1) throw e;
+          dropConn();
+        }
+      }
+      throw new Error("unreachable");
+    },
+    close() {
+      dropConn();
     }
   };
 }
@@ -572,6 +672,7 @@ __name(saveState, "saveState");
 async function runCycle(env, deps, cfg) {
   const now = deps.now();
   const minute = Math.floor(now / 60) % 60;
+  const currentHour = Math.floor(now / 3600) * 3600;
   const result = { sent: 0, errors: [] };
   const startupLines = [];
   const deferredSaves = [];
@@ -580,17 +681,21 @@ async function runCycle(env, deps, cfg) {
       let state = await loadState(env.STATE, s.name);
       const before = JSON.stringify(state ?? null);
       const alerts = [];
-      const raw = await deps.deriv.candles(s.code, 3600, 300);
-      const closed = raw.filter((c) => c.time + 3600 <= now);
-      const r = evaluateH1({ symbol: s.name, candles: closed, engine: cfg.engine, prev: state });
-      state = r.state;
-      alerts.push(...r.alerts);
-      if (r.startupLine) startupLines.push(r.startupLine);
-      if (state?.zone?.status === "armed") {
-        const m1 = await deps.deriv.candles(s.code, 60, 6);
+      if (state === void 0 || state.h1Done !== currentHour) {
+        const raw = await deps.deriv.candles(s.code, 3600, 300);
+        const closed = raw.filter((c) => c.time + 3600 <= now);
+        if (closed.some((c) => c.time === currentHour - 3600)) {
+          const r = evaluateH1({ symbol: s.name, candles: closed, engine: cfg.engine, prev: state });
+          state = { ...r.state, h1Done: currentHour };
+          alerts.push(...r.alerts);
+          if (r.startupLine) startupLines.push(r.startupLine);
+        }
+      }
+      if (state?.zone?.status === "armed" && minute % cfg.checkEveryMin === 0) {
+        const m1 = await deps.deriv.candles(s.code, 60, 5 + cfg.checkEveryMin);
         const t = checkTouch({ symbol: s.name, zone: state.zone, m1, tpR: cfg.engine.tpR ?? 0 });
         alerts.push(...t.alerts);
-        state = { zone: t.zone };
+        state = { ...state, zone: t.zone };
       }
       for (const a of alerts) {
         await deps.telegram.send(a.text);
@@ -643,9 +748,19 @@ function isAuthorized(request, env) {
 }
 __name(isAuthorized, "isAuthorized");
 var json = /* @__PURE__ */ __name((body, status = 200) => new Response(JSON.stringify(body, null, 2), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } }), "json");
+function feedHint(message) {
+  if (message.includes("429")) {
+    return "Deriv is rate-limiting this connection (HTTP 429). The worker already tries a backup address and retries, so wait a minute and open this page again. If it keeps happening, tell me.";
+  }
+  if (message.includes("403")) {
+    return "Deriv refused the connection (HTTP 403). Add a variable DERIV_ORIGIN with your site address (for example https://synthedgeapp.co.zw) and deploy again.";
+  }
+  return "Open this page again in a minute. If it keeps failing, send me the error text.";
+}
+__name(feedHint, "feedHint");
 function buildDeps(env, cfg) {
   return {
-    deriv: createDerivClient({ url: cfg.wsUrl, origin: cfg.wsOrigin }),
+    deriv: createDerivClient({ urls: cfg.wsUrls, origin: cfg.wsOrigin }),
     telegram: createTelegram(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_CHAT_ID),
     now: /* @__PURE__ */ __name(() => Math.floor(Date.now() / 1e3), "now")
   };
@@ -686,7 +801,7 @@ async function handleFetch(request, env, deps) {
       const last = rows[rows.length - 1];
       return json({ ok: true, symbol: s.name, candlesReceived: rows.length, latestCandleOpenTime: last ? new Date(last.time * 1e3).toISOString() : null, latestClose: last?.close ?? null });
     } catch (e) {
-      return json({ ok: false, symbol: s.name, error: e instanceof Error ? e.message : String(e), hint: "If this says the WebSocket was not accepted (HTTP 403), set DERIV_ORIGIN in wrangler.toml to your site address and deploy again." }, 502);
+      return json({ ok: false, symbol: s.name, error: e instanceof Error ? e.message : String(e), hint: feedHint(e instanceof Error ? e.message : String(e)) }, 502);
     }
   }
   try {
@@ -705,10 +820,11 @@ var index_default = {
   async scheduled(_controller, env, ctx) {
     const cfg = parseConfig(env);
     if (!cfg.symbols.length) return;
+    const deps = buildDeps(env, cfg);
     ctx.waitUntil(
-      runCycle(env, buildDeps(env, cfg), cfg).then((r) => {
+      runCycle(env, deps, cfg).then((r) => {
         if (r.errors.length) console.error("alerts cycle errors:", r.errors.join(" | "));
-      })
+      }).finally(() => deps.deriv.close())
     );
   },
   async fetch(request, env) {
