@@ -1,0 +1,25 @@
+name = "synthedge-personal-alerts"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# Checks every minute.
+[triggers]
+crons = ["* * * * *"]
+
+# Memory so you never get the same alert twice.
+# Replace PASTE_KV_ID_HERE with the ID shown next to your KV namespace in the Cloudflare dashboard.
+[[kv_namespaces]]
+binding = "STATE"
+id = "PASTE_KV_ID_HERE"
+
+# Your rules. Change them here (in GitHub) and the worker redeploys by itself.
+[vars]
+ALERT_SYMBOLS = "Volatility 50"
+ALERT_SWING = "3"
+ALERT_TP_R = "4"
+ALERT_BUFFER = "0.1"
+ALERT_TREND = "false"
+ALERT_BREAK_BY_CLOSE = "true"
+
+# Secrets are NOT stored in this file. Add them in the Cloudflare dashboard (Settings, Variables and Secrets):
+#   TELEGRAM_BOT_TOKEN, ADMIN_KEY, TELEGRAM_CHAT_ID
