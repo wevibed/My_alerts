@@ -23,3 +23,4 @@ ALERT_BREAK_BY_CLOSE = "true"
 
 # Secrets are NOT stored in this file. Add them in the Cloudflare dashboard (Settings, Variables and Secrets):
 #   TELEGRAM_BOT_TOKEN, ADMIN_KEY, TELEGRAM_CHAT_ID
+#
