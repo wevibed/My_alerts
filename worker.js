@@ -1,6 +1,272 @@
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
+// src/chart.ts
+var W = 720;
+var H = 420;
+var LEFT = 8;
+var RIGHT = 176;
+var TOP = 40;
+var BOTTOM = 26;
+var BG = 0;
+var GRID = 1;
+var UP = 2;
+var DOWN = 3;
+var ZONE_BUY = 4;
+var ZONE_SELL = 5;
+var TEXT = 6;
+var MUTED = 7;
+var ENTRY = 8;
+var SLC = 9;
+var TPC = 10;
+var SWING = 11;
+var AMBER = 12;
+var PALETTE = [
+  [17, 22, 28],
+  [34, 42, 52],
+  [38, 166, 154],
+  [239, 83, 80],
+  [26, 58, 50],
+  [62, 32, 38],
+  [235, 239, 244],
+  [138, 148, 166],
+  [255, 255, 255],
+  [255, 82, 82],
+  [76, 175, 80],
+  [138, 148, 166],
+  [255, 193, 7]
+];
+var G = {
+  A: [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+  B: ["####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."],
+  C: [".###.", "#...#", "#....", "#....", "#....", "#...#", ".###."],
+  D: ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."],
+  E: ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
+  F: ["#####", "#....", "#....", "####.", "#....", "#....", "#...."],
+  G: [".###.", "#...#", "#....", "#.###", "#...#", "#...#", ".###."],
+  H: ["#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+  I: [".###.", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."],
+  J: ["..###", "...#.", "...#.", "...#.", "...#.", "#..#.", ".##.."],
+  K: ["#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"],
+  L: ["#....", "#....", "#....", "#....", "#....", "#....", "#####"],
+  M: ["#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"],
+  N: ["#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"],
+  O: [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+  P: ["####.", "#...#", "#...#", "####.", "#....", "#....", "#...."],
+  Q: [".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"],
+  R: ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
+  S: [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
+  T: ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
+  U: ["#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+  V: ["#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."],
+  W: ["#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"],
+  X: ["#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"],
+  Y: ["#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."],
+  Z: ["#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"],
+  "0": [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."],
+  "1": ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
+  "2": [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
+  "3": ["#####", "...#.", "..#..", "...#.", "....#", "#...#", ".###."],
+  "4": ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."],
+  "5": ["#####", "#....", "####.", "....#", "....#", "#...#", ".###."],
+  "6": ["..##.", ".#...", "#....", "####.", "#...#", "#...#", ".###."],
+  "7": ["#####", "....#", "...#.", "..#..", ".#...", ".#...", ".#..."],
+  "8": [".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."],
+  "9": [".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."],
+  ".": [".....", ".....", ".....", ".....", ".....", "..##.", "..##."],
+  ":": [".....", "..##.", "..##.", ".....", "..##.", "..##.", "....."],
+  "-": [".....", ".....", ".....", "#####", ".....", ".....", "....."],
+  "+": [".....", "..#..", "..#..", "#####", "..#..", "..#..", "....."],
+  "(": ["...#.", "..#..", ".#...", ".#...", ".#...", "..#..", "...#."],
+  ")": [".#...", "..#..", "...#.", "...#.", "...#.", "..#..", ".#..."],
+  "/": ["....#", "....#", "...#.", "..#..", ".#...", "#....", "#...."],
+  " ": [".....", ".....", ".....", ".....", ".....", ".....", "....."]
+};
+var Canvas = class {
+  static {
+    __name(this, "Canvas");
+  }
+  px = new Uint8Array(W * H);
+  fillRect(x0, y0, x1, y1, c) {
+    const xa = Math.max(0, Math.round(Math.min(x0, x1))), xb = Math.min(W - 1, Math.round(Math.max(x0, x1)));
+    const ya = Math.max(0, Math.round(Math.min(y0, y1))), yb = Math.min(H - 1, Math.round(Math.max(y0, y1)));
+    for (let y = ya; y <= yb; y++) this.px.fill(c, y * W + xa, y * W + xb + 1);
+  }
+  set(x, y, c) {
+    if (x >= 0 && x < W && y >= 0 && y < H) this.px[y * W + x] = c;
+  }
+  hline(x0, x1, y, c, dash = 0, thick = 1) {
+    const yy = Math.round(y);
+    for (let x = Math.round(Math.min(x0, x1)); x <= Math.round(Math.max(x0, x1)); x++) {
+      if (dash && Math.floor(x / dash) % 2 === 1) continue;
+      for (let t = 0; t < thick; t++) this.set(x, yy + t, c);
+    }
+  }
+  vline(x, y0, y1, c) {
+    for (let y = Math.round(Math.min(y0, y1)); y <= Math.round(Math.max(y0, y1)); y++) this.set(Math.round(x), y, c);
+  }
+  text(s, x, y, c, scale = 2) {
+    let cx = x;
+    for (const ch of s.toUpperCase()) {
+      const g = G[ch] ?? G[" "];
+      for (let r = 0; r < 7; r++) {
+        for (let k = 0; k < 5; k++) if (g[r][k] === "#") this.fillRect(cx + k * scale, y + r * scale, cx + k * scale + scale - 1, y + r * scale + scale - 1, c);
+      }
+      cx += 6 * scale;
+    }
+    return cx;
+  }
+};
+function textWidth(s, scale = 2) {
+  return s.length * 6 * scale;
+}
+__name(textWidth, "textWidth");
+var MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+function stamp(epoch) {
+  const d = new Date(epoch * 1e3);
+  return `${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${String(d.getUTCHours()).padStart(2, "0")}:00`;
+}
+__name(stamp, "stamp");
+function price(v) {
+  const a = Math.abs(v);
+  return v.toFixed(a >= 1e3 ? 2 : a >= 100 ? 3 : 4);
+}
+__name(price, "price");
+function pickWindow(candles, bosTime) {
+  let start = candles.findIndex((c) => c.time >= bosTime - 14 * 3600);
+  if (start < 0) start = 0;
+  let view2 = candles.slice(start);
+  if (view2.length < 24) view2 = candles.slice(-24);
+  if (view2.length > 70) view2 = view2.slice(-70);
+  return view2;
+}
+__name(pickWindow, "pickWindow");
+function drawChart(spec) {
+  const cv = new Canvas();
+  const candles = pickWindow(spec.candles ?? [], spec.bosTime);
+  cv.fillRect(0, 0, W - 1, H - 1, BG);
+  const levels = [spec.zoneHigh, spec.zoneLow, spec.entry, spec.sl, spec.tp, spec.swing];
+  let lo = Math.min(...levels), hi = Math.max(...levels);
+  for (const c of candles) {
+    lo = Math.min(lo, c.low);
+    hi = Math.max(hi, c.high);
+  }
+  const pad = (hi - lo) * 0.05 || 1;
+  lo -= pad;
+  hi += pad;
+  const plotR = W - RIGHT;
+  const Y = /* @__PURE__ */ __name((v) => TOP + (H - TOP - BOTTOM) * (hi - v) / (hi - lo), "Y");
+  const slots = Math.max(candles.length, 1) / 0.86;
+  const step = (plotR - LEFT) / slots;
+  const X = /* @__PURE__ */ __name((i) => LEFT + step * (i + 0.5), "X");
+  const idxOf = /* @__PURE__ */ __name((t) => {
+    const k = candles.findIndex((c) => c.time >= t);
+    return k < 0 ? 0 : k;
+  }, "idxOf");
+  for (let g = 0; g <= 5; g++) cv.hline(LEFT, plotR, TOP + (H - TOP - BOTTOM) * g / 5, GRID);
+  const zx0 = X(idxOf(spec.zoneTime)) - step * 0.4;
+  cv.fillRect(zx0, Y(spec.zoneHigh), plotR, Y(spec.zoneLow), spec.direction === "buy" ? ZONE_BUY : ZONE_SELL);
+  const bw = Math.max(2, Math.floor(step * 0.62));
+  candles.forEach((c, i) => {
+    const col = c.close >= c.open ? UP : DOWN;
+    const x = X(i);
+    cv.vline(x, Y(c.high), Y(c.low), col);
+    cv.fillRect(x - bw / 2, Math.min(Y(c.open), Y(c.close)), x + bw / 2, Math.max(Y(c.open), Y(c.close), Math.min(Y(c.open), Y(c.close)) + 1), col);
+  });
+  const bosI = idxOf(spec.bosTime);
+  cv.hline(LEFT, X(bosI), Y(spec.swing), SWING, 3);
+  cv.hline(zx0, plotR, Y(spec.tp), TPC, 0, 2);
+  cv.hline(zx0, plotR, Y(spec.entry), ENTRY, 6, 2);
+  cv.hline(zx0, plotR, Y(spec.sl), SLC, 0, 2);
+  const bc = candles[bosI];
+  if (bc) cv.text("BOS", X(bosI) - 18, spec.direction === "buy" ? Y(bc.high) - 20 : Y(bc.low) + 8, MUTED, 2);
+  if (spec.touch) {
+    const tx = Math.min(plotR - 8, X(candles.length - 1) + step * 1.2);
+    const ty = Y(spec.touch.price);
+    cv.fillRect(tx - 5, ty - 5, tx + 5, ty + 5, AMBER);
+  }
+  const labels = [
+    { t: `TP ${price(spec.tp)}`, y: Y(spec.tp), c: TPC },
+    { t: `ENTRY ${price(spec.entry)}`, y: Y(spec.entry), c: TEXT },
+    { t: `SL ${price(spec.sl)}`, y: Y(spec.sl), c: SLC },
+    { t: `BROKEN ${price(spec.swing)}`, y: Y(spec.swing), c: MUTED }
+  ].sort((a, b) => a.y - b.y);
+  let prevY = -100;
+  for (const l of labels) {
+    const y = Math.max(l.y - 7, prevY + 17);
+    cv.text(l.t, plotR + 8, y, l.c, 2);
+    prevY = y;
+  }
+  cv.text(spec.title, LEFT + 2, 12, TEXT, 3);
+  const ticks = [0, Math.floor((candles.length - 1) / 2), candles.length - 1];
+  ticks.forEach((i, k) => {
+    const c = candles[i];
+    if (!c) return;
+    const s = stamp(c.time);
+    const x = k === 0 ? LEFT : k === 2 ? Math.min(X(i) - textWidth(s, 1), plotR - textWidth(s, 1)) : X(i) - textWidth(s, 1) / 2;
+    cv.text(s, x, H - 18, MUTED, 1);
+  });
+  cv.text("UTC", plotR + 8, H - 18, MUTED, 1);
+  return cv.px;
+}
+__name(drawChart, "drawChart");
+var CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 4294967295;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ c >>> 8;
+  return (c ^ 4294967295) >>> 0;
+}
+__name(crc32, "crc32");
+function chunk(type, data) {
+  const out = new Uint8Array(12 + data.length);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, data.length);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  out.set(data, 8);
+  dv.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+  return out;
+}
+__name(chunk, "chunk");
+async function deflate(raw) {
+  const stream = new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+__name(deflate, "deflate");
+async function encodePng(px) {
+  const raw = new Uint8Array((W + 1) * H);
+  for (let y = 0; y < H; y++) raw.set(px.subarray(y * W, (y + 1) * W), y * (W + 1) + 1);
+  const idat = await deflate(raw);
+  const ihdr = new Uint8Array(13);
+  const dv = new DataView(ihdr.buffer);
+  dv.setUint32(0, W);
+  dv.setUint32(4, H);
+  ihdr[8] = 8;
+  ihdr[9] = 3;
+  const plte = new Uint8Array(PALETTE.length * 3);
+  PALETTE.forEach((c, i) => plte.set(c, i * 3));
+  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("PLTE", plte), chunk("IDAT", idat), chunk("IEND", new Uint8Array(0))];
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0;
+  for (const p of parts) {
+    out.set(p, o);
+    o += p.length;
+  }
+  return out;
+}
+__name(encodePng, "encodePng");
+async function renderChartPng(spec) {
+  return encodePng(drawChart(spec));
+}
+__name(renderChartPng, "renderChartPng");
+
 // src/config.ts
 var SYMBOL_CODES = {
   "Volatility 10": "R_10",
@@ -15,7 +281,6 @@ var SYMBOL_CODES = {
   "Volatility 100 (1s)": "1HZ100V"
 };
 var DEFAULT_WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public";
-var DEFAULT_WS_FALLBACK_URL = "wss://ws.derivws.com/websockets/v3?app_id=1089";
 function num(value, fallback, min, max) {
   if (value === void 0 || value.trim() === "") return fallback;
   const n = Number(value);
@@ -50,8 +315,9 @@ function parseConfig(env) {
       requireTrend: bool(env.ALERT_TREND, false),
       breakByClose: bool(env.ALERT_BREAK_BY_CLOSE, true)
     },
+    charts: bool(env.ALERT_CHARTS, true),
     checkEveryMin: Math.round(num(env.ALERT_CHECK_EVERY_MIN, 1, 1, 15)),
-    wsUrls: [.../* @__PURE__ */ new Set([env.DERIV_WS_URL?.trim() || DEFAULT_WS_URL, env.DERIV_WS_FALLBACK_URL?.trim() || DEFAULT_WS_FALLBACK_URL])],
+    wsUrls: [...new Set([env.DERIV_WS_URL?.trim() || DEFAULT_WS_URL, env.DERIV_WS_FALLBACK_URL?.trim() || ""].filter(Boolean))],
     wsOrigin: env.DERIV_ORIGIN?.trim() || void 0
   };
 }
@@ -227,15 +493,11 @@ function escapeHtml(s) {
 __name(escapeHtml, "escapeHtml");
 function createTelegram(token, chatId, fetchImpl = fetch) {
   const base = `https://api.telegram.org/bot${token}`;
-  async function call(method, body) {
+  async function call(method, body, form) {
     if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not set");
     let res;
     try {
-      res = await fetchImpl(`${base}/${method}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body ?? {})
-      });
+      res = await fetchImpl(`${base}/${method}`, form ? { method: "POST", body: form } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
     } catch {
       throw new Error("Could not reach Telegram");
     }
@@ -250,6 +512,17 @@ function createTelegram(token, chatId, fetchImpl = fetch) {
     async send(text) {
       if (!chatId) throw new Error("TELEGRAM_CHAT_ID is not set");
       await call("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true });
+    },
+    async sendPhoto(png, caption) {
+      if (!chatId) throw new Error("TELEGRAM_CHAT_ID is not set");
+      const form = new FormData();
+      form.append("chat_id", chatId);
+      form.append("photo", new Blob([png], { type: "image/png" }), "chart.png");
+      if (caption) {
+        form.append("caption", caption);
+        form.append("parse_mode", "HTML");
+      }
+      await call("sendPhoto", void 0, form);
     },
     async getUpdates() {
       const data = await call("getUpdates", { limit: 20 });
@@ -329,12 +602,37 @@ function formatStartup(lines, symbols) {
   return [`\u2705 <b>Alerts are online</b>`, `Watching: ${escapeHtml(symbols.map(shortName).join(", "))}`, ``, ...lines].join("\n");
 }
 __name(formatStartup, "formatStartup");
-function formatFeedDown(symbol, message) {
-  return `\u26A0 <b>${escapeHtml(shortName(symbol))} \xB7 price feed problem</b>
-${escapeHtml(message.slice(0, 160))}
-Alerts for this symbol are paused until it recovers.`;
+function summarizeFeedError(message) {
+  if (message.includes("429")) return "Deriv is limiting requests right now (HTTP 429).";
+  if (/\b5\d\d\b/.test(message)) return "Deriv's server is not answering properly (HTTP 5xx).";
+  if (message.includes("did not answer in time")) return "Deriv is very slow to answer.";
+  if (message.includes("closed the connection")) return "Deriv keeps closing the connection.";
+  return message.slice(0, 90);
 }
-__name(formatFeedDown, "formatFeedDown");
+__name(summarizeFeedError, "summarizeFeedError");
+function formatFeedProblem(message, since) {
+  return [
+    `\u26A0 <b>Price feed problem since ${fmtUtc(since)}</b>`,
+    escapeHtml(summarizeFeedError(message)),
+    `Nothing is lost: the worker keeps retrying and will catch up on any entry or break that happened in between.`
+  ].join("\n");
+}
+__name(formatFeedProblem, "formatFeedProblem");
+function formatFeedBack(since) {
+  return `\u2705 <b>Price feed is back</b>
+Caught up on everything since ${fmtUtc(since)}.`;
+}
+__name(formatFeedBack, "formatFeedBack");
+function formatOutcome(symbol, o, record) {
+  const sign = /* @__PURE__ */ __name((n) => (n >= 0 ? "+" : "\u2212") + Math.abs(n).toFixed(1), "sign");
+  const head = o.result === "win" ? `\u2705 <b>${escapeHtml(shortName(symbol))} \xB7 ${side(o.direction)} hit the target ${sign(o.r)}R</b>` : `\u274C <b>${escapeHtml(shortName(symbol))} \xB7 ${side(o.direction)} hit the stop loss ${sign(o.r)}R</b>`;
+  return [
+    head,
+    `Entry ${fmtPrice(o.entry)} \xB7 ${o.result === "win" ? "Target " + fmtPrice(o.tp) : "Stop " + fmtPrice(o.sl)} at ${fmtUtc(o.time)}`,
+    `Record since alerts started: ${record.wins}W ${record.losses}L (${sign(record.totalR)}R)`
+  ].join("\n");
+}
+__name(formatOutcome, "formatOutcome");
 
 // src/engine.ts
 var DEFAULT_CONFIG = {
@@ -563,11 +861,13 @@ function buildZone(setup, candles, engine) {
     tpMode = "structure";
   }
   const bosTime = candles[setup.bosIndex].time;
+  const zoneTime = candles[setup.zoneIndex].time;
   const swingCandle = candles[setup.brokenSwingIndex];
   return {
     key: `${bosTime}-${setup.direction}`,
     direction: setup.direction,
     bosTime,
+    zoneTime,
     zoneHigh: setup.zoneHigh,
     zoneLow: setup.zoneLow,
     entry: setup.entry,
@@ -579,6 +879,23 @@ function buildZone(setup, candles, engine) {
   };
 }
 __name(buildZone, "buildZone");
+function chartSpec(symbol, z, title, candles, touch) {
+  return {
+    title: `${shortName(symbol)}  ${title}`,
+    direction: z.direction,
+    zoneHigh: z.zoneHigh,
+    zoneLow: z.zoneLow,
+    zoneTime: z.zoneTime ?? z.bosTime,
+    entry: z.entry,
+    sl: z.sl,
+    tp: z.tp,
+    swing: z.swing,
+    bosTime: z.bosTime,
+    touch,
+    candles
+  };
+}
+__name(chartSpec, "chartSpec");
 function retestedSince(candles, fromIndex, z) {
   for (let i = Math.max(fromIndex, 0); i < candles.length; i++) {
     const c = candles[i];
@@ -624,7 +941,12 @@ function evaluateH1(args) {
     const zone = withRetest(fresh, live);
     const isFresh = lastIndex - live.bosIndex <= FRESH_CANDLES;
     if (isFresh) {
-      alerts.push({ kind: "bos", symbol, text: formatBos(symbol, view(zone, tpR), zone.status === "touched") });
+      alerts.push({
+        kind: "bos",
+        symbol,
+        text: formatBos(symbol, view(zone, tpR), zone.status === "touched"),
+        chart: chartSpec(symbol, zone, `BOS ${zone.direction === "buy" ? "UP" : "DOWN"}  H1`, candles.slice(-80))
+      });
     }
     return { alerts, state: { zone } };
   }
@@ -644,11 +966,58 @@ function checkTouch(args) {
   const extreme = buy ? hit.low : hit.high;
   const throughStop = buy ? hit.low <= zone.sl : hit.high >= zone.sl;
   return {
-    alerts: [{ kind: "touch", symbol, text: formatTouch(symbol, view(zone, tpR), hit.time, extreme, throughStop) }],
-    zone: { ...zone, status: "touched" }
+    alerts: [
+      {
+        kind: "touch",
+        symbol,
+        text: formatTouch(symbol, view(zone, tpR), hit.time, extreme, throughStop),
+        chart: chartSpec(symbol, zone, `AT YOUR ${buy ? "BUY" : "SELL"} ENTRY  H1`, void 0, { time: hit.time, price: zone.entry })
+      }
+    ],
+    zone: { ...zone, status: "touched" },
+    opened: { direction: zone.direction, entry: zone.entry, sl: zone.sl, tp: zone.tp, fillTime: hit.time }
   };
 }
 __name(checkTouch, "checkTouch");
+function checkOutcomes(args) {
+  const { symbol, trades, m1 } = args;
+  const stats = { ...args.stats };
+  const alerts = [];
+  const remaining = [];
+  const ordered = [...m1].sort((a, b) => a.time - b.time);
+  for (const t of trades) {
+    const buy = t.direction === "buy";
+    let done = null;
+    for (const c of ordered) {
+      if (c.time < t.fillTime) continue;
+      const stopHit = buy ? c.low <= t.sl : c.high >= t.sl;
+      const targetHit = c.time !== t.fillTime && (buy ? c.high >= t.tp : c.low <= t.tp);
+      if (stopHit) {
+        done = { result: "loss", time: c.time };
+        break;
+      }
+      if (targetHit) {
+        done = { result: "win", time: c.time };
+        break;
+      }
+    }
+    if (!done) {
+      remaining.push(t);
+      continue;
+    }
+    const r = done.result === "loss" ? -1 : Math.abs(t.tp - t.entry) / Math.abs(t.entry - t.sl);
+    if (done.result === "win") stats.wins += 1;
+    else stats.losses += 1;
+    stats.totalR += r;
+    alerts.push({
+      kind: "outcome",
+      symbol,
+      text: formatOutcome(symbol, { direction: t.direction, entry: t.entry, sl: t.sl, tp: t.tp, result: done.result, r, time: done.time }, stats)
+    });
+  }
+  return { alerts, remaining, stats };
+}
+__name(checkOutcomes, "checkOutcomes");
 
 // src/state.ts
 var key = /* @__PURE__ */ __name((symbol) => `zone:${symbol}`, "key");
@@ -667,6 +1036,26 @@ async function saveState(kv, symbol, state) {
   await kv.put(key(symbol), JSON.stringify(state));
 }
 __name(saveState, "saveState");
+var FEED_KEY = "feed";
+async function loadFeed(kv) {
+  const raw = await kv.get(FEED_KEY);
+  if (!raw) return void 0;
+  try {
+    const r = JSON.parse(raw);
+    return r && typeof r.since === "number" && typeof r.nextTry === "number" ? r : void 0;
+  } catch {
+    return void 0;
+  }
+}
+__name(loadFeed, "loadFeed");
+async function saveFeed(kv, rec) {
+  await kv.put(FEED_KEY, JSON.stringify(rec));
+}
+__name(saveFeed, "saveFeed");
+async function clearFeed(kv) {
+  await kv.delete(FEED_KEY);
+}
+__name(clearFeed, "clearFeed");
 
 // src/index.ts
 async function runCycle(env, deps, cfg) {
@@ -674,28 +1063,57 @@ async function runCycle(env, deps, cfg) {
   const minute = Math.floor(now / 60) % 60;
   const currentHour = Math.floor(now / 3600) * 3600;
   const result = { sent: 0, errors: [] };
+  const feed = await loadFeed(env.STATE);
+  if (feed && now < feed.nextTry) {
+    return { sent: 0, errors: [`price feed backing off until ${new Date(feed.nextTry * 1e3).toISOString()}`] };
+  }
+  let reached = false;
+  let firstError;
+  const derivRaw = deps.deriv;
+  const deriv = {
+    candles: /* @__PURE__ */ __name(async (code, g, n) => {
+      const rows = await derivRaw.candles(code, g, n);
+      reached = true;
+      return rows;
+    }, "candles")
+  };
+  const gapCount = feed ? Math.min(2e3, Math.ceil((now - feed.since) / 60) + 5) : 0;
   const startupLines = [];
   const deferredSaves = [];
+  const chartJobs = [];
   for (const s of cfg.symbols) {
     try {
       let state = await loadState(env.STATE, s.name);
       const before = JSON.stringify(state ?? null);
       const alerts = [];
       if (state === void 0 || state.h1Done !== currentHour) {
-        const raw = await deps.deriv.candles(s.code, 3600, 300);
+        const raw = await deriv.candles(s.code, 3600, 300);
         const closed = raw.filter((c) => c.time + 3600 <= now);
         if (closed.some((c) => c.time === currentHour - 3600)) {
           const r = evaluateH1({ symbol: s.name, candles: closed, engine: cfg.engine, prev: state });
-          state = { ...r.state, h1Done: currentHour };
+          state = { ...state ?? {}, zone: r.state.zone, h1Done: currentHour };
           alerts.push(...r.alerts);
           if (r.startupLine) startupLines.push(r.startupLine);
         }
       }
-      if (state?.zone?.status === "armed" && minute % cfg.checkEveryMin === 0) {
-        const m1 = await deps.deriv.candles(s.code, 60, 5 + cfg.checkEveryMin);
-        const t = checkTouch({ symbol: s.name, zone: state.zone, m1, tpR: cfg.engine.tpR ?? 0 });
-        alerts.push(...t.alerts);
-        state = { ...state, zone: t.zone };
+      const checkNow = minute % cfg.checkEveryMin === 0;
+      const needTouch = checkNow && state?.zone?.status === "armed";
+      const needOutcome = checkNow && (state?.openTrades?.length ?? 0) > 0;
+      if (state && (needTouch || needOutcome)) {
+        const oldest = Math.min(...(state.openTrades ?? []).map((t) => t.fillTime));
+        const outcomeCount = needOutcome ? Math.min(2e3, Math.max(6, Math.ceil((now - oldest) / 60) + 3)) : 0;
+        const touchCount = needTouch ? Math.max(5 + cfg.checkEveryMin, gapCount) : 0;
+        const m1 = await deriv.candles(s.code, 60, Math.max(outcomeCount, touchCount));
+        if (needTouch && state.zone) {
+          const t = checkTouch({ symbol: s.name, zone: state.zone, m1, tpR: cfg.engine.tpR ?? 0 });
+          alerts.push(...t.alerts);
+          state = { ...state, zone: t.zone, openTrades: t.opened ? [...state.openTrades ?? [], t.opened] : state.openTrades };
+        }
+        if (state.openTrades?.length) {
+          const o = checkOutcomes({ symbol: s.name, trades: state.openTrades, m1, stats: state.stats ?? { wins: 0, losses: 0, totalR: 0 } });
+          alerts.push(...o.alerts);
+          state = { ...state, openTrades: o.remaining.length ? o.remaining : void 0, stats: o.alerts.length ? o.stats : state.stats };
+        }
       }
       for (const a of alerts) {
         await deps.telegram.send(a.text);
@@ -705,17 +1123,37 @@ async function runCycle(env, deps, cfg) {
         if (before === "null") deferredSaves.push([s.name, state]);
         else await saveState(env.STATE, s.name, state);
       }
+      for (const a of alerts) if (a.chart) chartJobs.push({ symbol: s, spec: a.chart });
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       result.errors.push(`${s.name}: ${message}`);
-      if (minute === 0) {
-        try {
-          await deps.telegram.send(formatFeedDown(s.name, message));
-          result.sent += 1;
-        } catch {
-        }
+      firstError ??= message;
+    }
+  }
+  if (firstError !== void 0 && !reached) {
+    const fails = (feed?.fails ?? 0) + 1;
+    const since = feed?.since ?? now;
+    const rec = { since, fails, nextTry: now + Math.min(5, fails) * 60, notifiedAt: feed?.notifiedAt, lastError: firstError.slice(0, 200) };
+    const longEnough = now - since >= 10 * 60;
+    const dueAgain = rec.notifiedAt === void 0 || now - rec.notifiedAt >= 6 * 3600;
+    if (longEnough && dueAgain) {
+      try {
+        await deps.telegram.send(formatFeedProblem(firstError, since));
+        result.sent += 1;
+        rec.notifiedAt = now;
+      } catch {
       }
     }
+    await saveFeed(env.STATE, rec);
+  } else if (reached && feed) {
+    if (feed.notifiedAt !== void 0) {
+      try {
+        await deps.telegram.send(formatFeedBack(feed.since));
+        result.sent += 1;
+      } catch {
+      }
+    }
+    await clearFeed(env.STATE);
   }
   if (startupLines.length) {
     try {
@@ -727,6 +1165,20 @@ async function runCycle(env, deps, cfg) {
     }
   } else {
     for (const [name, st] of deferredSaves) await saveState(env.STATE, name, st);
+  }
+  if (cfg.charts) {
+    for (const job of chartJobs) {
+      try {
+        let spec = job.spec;
+        if (!spec.candles) {
+          const raw = await deriv.candles(job.symbol.code, 3600, 80);
+          spec = { ...spec, candles: raw.filter((c) => c.time + 3600 <= now) };
+        }
+        await deps.telegram.sendPhoto(await renderChartPng(spec));
+      } catch (e) {
+        result.errors.push(`chart ${job.symbol.name}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
   }
   return result;
 }
@@ -776,8 +1228,10 @@ async function handleFetch(request, env, deps) {
   if (url.pathname === "/status") {
     const states = {};
     for (const s of cfg.symbols) states[s.name] = await loadState(env.STATE, s.name) ?? null;
+    const feedRec = await loadFeed(env.STATE);
     return json({
       ok: true,
+      priceFeed: feedRec ? { problemSince: new Date(feedRec.since * 1e3).toISOString(), failedRuns: feedRec.fails, lastError: feedRec.lastError } : "ok",
       watching: cfg.symbols.map((s) => s.name),
       unknownSymbols: cfg.unknownSymbols,
       rules: cfg.engine,
