@@ -20,7 +20,10 @@ ALERT_TP_R = "4"
 ALERT_BUFFER = "0.1"
 ALERT_TREND = "false"
 ALERT_BREAK_BY_CLOSE = "true"
+# Check for an entry touch every 2 minutes (kinder to Deriv, still fast). Use "1" for every minute.
+ALERT_CHECK_EVERY_MIN = "2"
+# Chart pictures with the alerts. Set to "false" for text only.
+ALERT_CHARTS = "true"
 
 # Secrets are NOT stored in this file. Add them in the Cloudflare dashboard (Settings, Variables and Secrets):
 #   TELEGRAM_BOT_TOKEN, ADMIN_KEY, TELEGRAM_CHAT_ID
-#
